@@ -1,0 +1,18 @@
+# Local environment config — never commit credentials
+.env
+
+# Go build outputs
+/twincat-analytics-redpanda-connect-plugin
+*.exe
+*.test
+*.out
+
+# IDE / editor
+.idea/
+*.iml
+.vscode/
+*.code-workspace
+
+# OS
+.DS_Store
+Thumbs.db

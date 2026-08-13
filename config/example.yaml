@@ -1,0 +1,125 @@
+# Example config: decode TwinCAT Analytics MQTT streams and publish as Avro
+# to Redpanda/Kafka via Schema Registry. Adjust urls/base_topics for your
+# environment; see README.md for how base_topics correlate to MQTT topics.
+#
+# This pipeline shape (tcaly_decode -> catch/drop on error -> per-record-
+# type schema_registry_encode -> kafka_franz) has been live-tested against
+# a real TwinCAT Analytics stream.
+
+input:
+  mqtt:
+    urls: [ "tcp://localhost:1883" ]
+    topics:
+      # Subscribe to everything under the stream, not just Bin/Tx/# — the
+      # stream also publishes a top-level Desc topic as a sibling of Bin/Tx
+      # (<base_topic>/Desc). tcaly_decode's own topic matching does the
+      # real filtering, so a broad subscription here is safe.
+      - "Devices/Line1/CyclicStream_1/#"
+    qos: 1
+    client_id: "twincat-analytics-redpanda-connect-plugin"
+
+pipeline:
+  processors:
+    - tcaly_decode:
+        base_topics:
+          - base_topic: "Devices/Line1/CyclicStream_1"
+    # A message that failed in tcaly_decode has none of the tcaly_* metadata
+    # set — without this, it would fall through switch/schema_registry_encode/
+    # kafka_franz unmodified, landing un-encoded with a garbage topic/key
+    # (this happened in practice before this block existed). Log and drop.
+    - catch:
+        - log:
+            level: ERROR
+            message: 'tcaly_decode failed on mqtt_topic=${! meta("mqtt_topic") }: ${! error() }'
+        - mapping: "root = deleted()"
+    - switch:
+        # "data": per-PLC dynamic schema, shape defined by the customer's own
+        # PLC program -> the plant/deployment's own Avro namespace. The
+        # subject already carries the base topic, so record_name is left to
+        # auto-derive from it (there's no separate clean name to give it).
+        - check: 'meta("tcaly_record_type") == "data"'
+          processors:
+            - schema_registry_encode:
+                url: "http://localhost:8081"
+                subject: '${! meta("tcaly_subject") }'
+                schema_metadata: "schema"
+                format: "avro"
+                avro:
+                  raw_json: true
+                  namespace: "com.example.twincat_analytics"
+        # symbols_event/stream_description/status/system_description: fixed
+        # shape defined by the TwinCAT/Logger software version, not by any
+        # PLC program -> the plugin's own namespace. One branch per kind
+        # (rather than one shared branch) because avro.record_name isn't
+        # per-message interpolatable, and each needs its own clean name —
+        # the subject is now RecordNameStrategy-style (namespace.name, no
+        # -value suffix, see tcaly_decode's subjectForStatic), so leaving
+        # record_name to auto-derive from the subject would sanitize the
+        # whole dotted subject into one flat name and double up with
+        # namespace.
+        - check: 'meta("tcaly_record_type") == "symbols_event"'
+          processors:
+            - schema_registry_encode:
+                url: "http://localhost:8081"
+                subject: '${! meta("tcaly_subject") }'
+                schema_metadata: "schema"
+                format: "avro"
+                avro:
+                  raw_json: true
+                  namespace: "com.github.siyka_au.twincat_analytics"
+                  record_name: "symbols_event"
+        - check: 'meta("tcaly_record_type") == "desc_stream"'
+          processors:
+            - schema_registry_encode:
+                url: "http://localhost:8081"
+                subject: '${! meta("tcaly_subject") }'
+                schema_metadata: "schema"
+                format: "avro"
+                avro:
+                  raw_json: true
+                  namespace: "com.github.siyka_au.twincat_analytics"
+                  record_name: "stream_description"
+        - check: 'meta("tcaly_record_type") == "status"'
+          processors:
+            - schema_registry_encode:
+                url: "http://localhost:8081"
+                subject: '${! meta("tcaly_subject") }'
+                schema_metadata: "schema"
+                format: "avro"
+                avro:
+                  raw_json: true
+                  namespace: "com.github.siyka_au.twincat_analytics"
+                  record_name: "status"
+        - check: 'meta("tcaly_record_type") == "desc_system"'
+          processors:
+            - schema_registry_encode:
+                url: "http://localhost:8081"
+                subject: '${! meta("tcaly_subject") }'
+                schema_metadata: "schema"
+                format: "avro"
+                avro:
+                  raw_json: true
+                  namespace: "com.github.siyka_au.twincat_analytics"
+                  record_name: "system_description"
+
+output:
+  # Topic routing is a Kafka-specific decision, so it lives here rather than
+  # in the (sink-agnostic) tcaly_decode processor: every record type carries
+  # the same tcaly_record_type metadata regardless of which sink technology
+  # eventually consumes them.
+  kafka_franz:
+    seed_brokers: [ "localhost:9092" ]
+    topic: >-
+      ${! match meta("tcaly_record_type") {
+        "data"          => "processor.twincat_analytics.data",
+        "symbols_event" => "processor.twincat_analytics.symbols",
+        "desc_stream"   => "processor.twincat_analytics.stream_description",
+        "status"        => "processor.twincat_analytics.status",
+        "desc_system"   => "processor.twincat_analytics.system_description",
+      } }
+    key: '${! meta("tcaly_base_topic") }'
+    # Surface the layout GUID as a Kafka header (not folded into the message
+    # key/partitioning) so consumers can filter/observe schema generations
+    # without disturbing per-stream ordering across a schema change.
+    metadata:
+      include_prefixes: [ "tcaly_guid" ]
