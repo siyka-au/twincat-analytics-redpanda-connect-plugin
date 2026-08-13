@@ -46,25 +46,18 @@ once the matching layout is registered).
 
 ## Building
 
-This module depends on `github.com/siyka-au/twincat-analytics-go` via a
-local `go.mod` `replace` directive, since that module is unpublished. It
-must be checked out as a **sibling directory**:
-
-```
-siyka/
-├── twincat-analytics-go/
-└── twincat-analytics-redpanda-connect-plugin/   (this repo)
-```
+This module depends on the published
+[`github.com/siyka-au/twincat-analytics-go`](https://github.com/siyka-au/twincat-analytics-go)
+module — no sibling checkout required:
 
 ```sh
 go build
 ```
 
-Or as a Docker image — note the build context must be the parent `siyka/`
-directory, not this repo alone, so the sibling module is visible:
+Or as a Docker image:
 
 ```sh
-docker build -f Dockerfile ../ -t twincat-analytics-redpanda-connect-plugin
+docker build -t twincat-analytics-redpanda-connect-plugin .
 ```
 
 ## Running

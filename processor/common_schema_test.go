@@ -9,10 +9,9 @@ import (
 	"github.com/siyka-au/twincat-analytics-go/parser"
 )
 
-// fixturesRoot points at twincat-analytics-go's real captured binary
-// streams, checked out as a sibling of this repo (see go.mod's replace
-// directive for the same sibling-checkout assumption).
-const fixturesRoot = "../../twincat-analytics-go/testdata/fixtures"
+// fixturesRoot points at real captured binary streams copied in from
+// twincat-analytics-go's testdata.
+const fixturesRoot = "../testdata/fixtures"
 
 // readFirstFixtureFile reads the lexicographically-first *.bin file in
 // <fixturesRoot>/<fixture>/captures/<capture>/<kind>/.

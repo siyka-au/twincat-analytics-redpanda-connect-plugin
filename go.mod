@@ -2,12 +2,10 @@ module github.com/siyka-au/twincat-analytics-redpanda-connect-plugin
 
 go 1.26.5
 
-replace github.com/siyka-au/twincat-analytics-go => ../twincat-analytics-go
-
 require (
 	github.com/redpanda-data/benthos/v4 v4.77.0
 	github.com/redpanda-data/connect/public/bundle/free/v4 v4.104.0
-	github.com/siyka-au/twincat-analytics-go v0.0.0-00010101000000-000000000000
+	github.com/siyka-au/twincat-analytics-go v0.0.0-20260813031656-951093b81970
 )
 
 require (
